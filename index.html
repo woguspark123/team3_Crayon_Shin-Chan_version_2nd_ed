@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 공학개론 3조 - 떡잎마을 방범대</title>
+    <!-- Fonts -->
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- Teachable Machine Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <style>
+        :root {
+            --primary-yellow: #FFD500;
+            --primary-red: #FF4D4D;
+            --primary-blue: #00A8FF;
+            --primary-green: #4CD137;
+            --bg-light: #FFF9E6; 
+            --text-main: #333333;
+            --text-sub: #666666;
+            --transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            --font-fancy: 'Gaegu', cursive;
+            --font-body: 'Pretendard Variable', sans-serif;
+            --shape-size: 42px; 
+        } 
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: var(--font-body); 
+            background-color: var(--bg-light); 
+            color: var(--text-main); 
+            overflow: hidden; 
+            word-break: keep-all;
+        } 
+
+        /* 배경 장식 */
+        .bg-shapes {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .shape { position: absolute; opacity: 0.4; transition: none; }
+        .shape.circle { width: var(--shape-size); height: var(--shape-size); border-radius: 50%; background: var(--primary-red); }
+        .shape.square { width: var(--shape-size); height: var(--shape-size); background: var(--primary-green); }
+        .shape.triangle {
+            width: 0; height: 0;
+            border-left: calc(var(--shape-size) / 2) solid transparent;
+            border-right: calc(var(--shape-size) / 2) solid transparent;
+            border-bottom: var(--shape-size) solid var(--primary-blue);
+            background: transparent !important;
+        }
+
+        /* 페이지 레이아웃 */
+        .page-section {
+            display: none;
+            width: 100%;
+            min-height: 100vh;
+            padding: 40px 20px;
+            opacity: 0;
+            transform: scale(0.95);
+            transition: opacity 0.4s ease, transform 0.4s ease;
+        }
+        .page-section.active { display: flex; flex-direction: column; opacity: 1; transform: scale(1); }
+
+        #home-page { justify-content: center; align-items: center; text-align: center; height: 100vh; }
+
+        /* 카드 및 상자 스타일 */
+        .hero-box {
+            background: white;
+            padding: 40px;
+            border: 6px solid var(--text-main);
+            border-radius: 50px;
+            box-shadow: 15px 15px 0px var(--primary-yellow);
+            position: relative;
+            z-index: 5;
+            max-width: 800px;
+        }
+        .hero-title { font-family: var(--font-fancy); font-size: clamp(2.5rem, 10vw, 4.5rem); font-weight: 700; margin-bottom: 10px; color: var(--primary-red); }
+        .hero-title span { color: var(--primary-blue); display: block; font-size: 0.55em; margin-top: 5px; }
+        .hero-desc { font-size: clamp(1.1rem, 4vw, 1.4rem); color: var(--text-sub); max-width: 600px; margin: 15px auto 30px; font-family: var(--font-fancy); } 
+
+        .cta-group { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; }
+        .cta-button {
+            padding: 15px 25px;
+            border-radius: 20px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            border: 4px solid var(--text-main);
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            transition: var(--transition);
+            background: var(--primary-yellow);
+            color: var(--text-main);
+            text-decoration: none;
+            font-family: var(--font-fancy);
+        }
+        .cta-button:hover { transform: rotate(-2deg) scale(1.05); background: white; }
+        .cta-button.blue { background: var(--primary-blue); color: white; }
+        .cta-button.green { background: var(--primary-green); color: white; }
+
+        .top-nav { width: 100%; max-width: 1100px; margin: 0 auto 30px; display: flex; justify-content: flex-start; gap: 10px; }
+        .back-link {
+            background: white; color: var(--text-main); padding: 10px 22px; border-radius: 15px; border: 3px solid var(--text-main);
+            cursor: pointer; font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 8px; font-family: var(--font-fancy); z-index: 10;
+        }
+        .back-link:hover { transform: translateX(-5px); background: var(--primary-red); color: white; }
+
+        .section-title { font-family: var(--font-fancy); font-size: 3rem; text-align: center; margin-bottom: 20px; color: var(--text-main); text-shadow: 3px 3px 0px var(--primary-yellow); }
+
+        /* 팀원 카드 */
+        .team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 25px; width: 100%; max-width: 1100px; margin: 0 auto; position: relative; z-index: 5; } 
+        .member-card { background: white; border: 4px solid var(--text-main); border-radius: 30px; padding: 30px 20px; text-align: center; cursor: pointer; transition: var(--transition); box-shadow: 8px 8px 0px rgba(0,0,0,0.1); }
+        .member-card:hover { transform: translateY(-10px) rotate(2deg); border-color: var(--primary-red); }
+        .member-emoji { font-size: 4rem; margin-bottom: 15px; display: flex; align-items: center; justify-content: center; height: 80px; }
+        .member-emoji img { width: 80px; height: 80px; object-fit: contain; border-radius: 15px; }
+        .member-name { font-family: var(--font-fancy); font-size: 1.8rem; color: var(--primary-blue); margin-bottom: 8px; }
+        .member-appeal { font-family: var(--font-fancy); font-size: 1.2rem; color: var(--text-sub); font-weight: 700; line-height: 1.3; }
+
+        /* AI 프로젝트 페이지 스타일 */
+        .ai-container {
+            max-width: 800px; margin: 0 auto 50px; background: white; border: 6px solid var(--text-main); border-radius: 40px; 
+            padding: 30px; box-shadow: 15px 15px 0px var(--primary-green); text-align: center; position: relative; z-index: 5;
+        }
+        #webcam-container { margin: 20px auto; width: 320px; height: 320px; border: 5px solid var(--text-main); border-radius: 20px; overflow: hidden; background: #eee; }
+        #label-container { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+        .label-bar-wrapper { display: flex; align-items: center; gap: 10px; font-family: var(--font-fancy); font-size: 1.3rem; }
+        .label-text { width: 120px; text-align: right; font-weight: bold; }
+        .bar-bg { flex-grow: 1; height: 25px; background: #eee; border-radius: 15px; overflow: hidden; border: 2px solid var(--text-main); }
+        .bar-fill { height: 100%; width: 0%; background: var(--primary-green); transition: width 0.2s ease; }
+
+        /* 갤러리 슬라이더 */
+        .slider-wrapper-outer { width: 100%; max-width: 1000px; margin: 0 auto; position: relative; padding: 0 80px; z-index: 5; }
+        .slider-main { overflow: hidden; border-radius: 40px; border: 5px solid var(--text-main); background: white; position: relative; box-shadow: 15px 15px 0px var(--primary-blue); }
+        .slider-track { display: flex; }
+        .slide-item { min-width: 100%; height: 450px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+        .slide-item img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 20px; cursor: pointer; }
+
+        .slide-btn {
+            position: absolute; top: 50%; transform: translateY(-50%); width: 60px; height: 60px; background: var(--primary-yellow); border-radius: 50%; 
+            border: 4px solid var(--text-main); color: var(--text-main); cursor: pointer; z-index: 20; display: flex; align-items: center; 
+            justify-content: center; font-size: 1.8rem; font-weight: bold; transition: var(--transition); box-shadow: 4px 4px 0px var(--text-main);
+        }
+        .slide-btn:hover { background: var(--primary-red); color: white; }
+        .slide-btn.prev { left: 10px; }
+        .slide-btn.next { right: 10px; }
+
+        /* 모달 */
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 213, 0, 0.4); display: none; justify-content: center; align-items: center; z-index: 100; backdrop-filter: blur(5px);
+        }
+        .modal-body {
+            background: white; width: 90%; max-width: 450px; border-radius: 40px; padding: 40px 25px;
+            text-align: center; border: 5px solid var(--text-main); position: relative; box-shadow: 20px 20px 0px var(--primary-red);
+        }
+        .modal-x-btn {
+            position: absolute; top: 15px; right: 15px; width: 40px; height: 40px; background: var(--primary-red); border-radius: 50%; 
+            border: 3px solid var(--text-main); display: flex; align-items: center; justify-content: center; cursor: pointer; color: white; font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .hero-title { font-size: 2.8rem; }
+            .hero-box { padding: 25px; }
+            .slide-item { height: 350px; }
+            .cta-group { flex-direction: column; width: 100%; }
+            .slider-wrapper-outer { padding: 0 40px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="bg-shapes" id="bgShapes"></div>
+
+    <!-- [홈 화면] -->
+    <section id="home-page" class="page-section active">
+        <div class="hero-box">
+            <h1 class="hero-title">떡잎마을 방범대 3조<span>미래 의료 기술의 혁신 리더!</span></h1>
+            <p class="hero-desc">무엇이든 도와드리는 우리 대원들과<br>똑똑한 AI 분석기를 만나보세요!</p>
+            <div class="cta-group">
+                <button class="cta-button" onclick="changePage('profile-page')">🎒 대원 프로필</button>
+                <button class="cta-button blue" onclick="changePage('gallery-page')">📸 활동 기록</button>
+                <button class="cta-button green" onclick="changePage('ai-project-page')">🤖 TM 팀 프로젝트</button>
+            </div>
+            <p style="margin-top: 30px; font-size: 1.1rem; color: var(--text-sub); font-family: var(--font-fancy); font-weight: 700;">액션빔! (Enter 키를 눌러봐!)</p>
+        </div>
+    </section>
+
+    <!-- [프로필 페이지] -->
+    <section id="profile-page" class="page-section">
+        <div class="top-nav">
+            <button class="back-link" onclick="changePage('home-page')">◀ 홈으로</button>
+        </div>
+        <h2 class="section-title">떡잎마을 방범대원</h2>
+        <div class="team-grid" id="teamGrid"></div>
+    </section>
+
+    <!-- [AI 프로젝트 페이지] (스크롤 가능하도록 수정) -->
+    <section id="ai-project-page" class="page-section">
+        <div class="top-nav">
+            <button class="back-link" onclick="changePage('home-page')">◀ 홈으로</button>
+        </div>
+        <h2 class="section-title">AI 프로젝트: 탈모 분석</h2>
+        <div class="ai-container">
+            <p class="hero-desc" style="margin-bottom:10px;">"이 모델은 이마 모습에 대한 M자 탈모 단계 분석 프로젝트입니다."</p>
+            <button class="cta-button" id="start-ai-btn" onclick="initAi()" style="background: var(--primary-green); color:white; border-radius:50px;">카메라 켜기 & 분석 시작</button>
+            
+            <div id="webcam-container"></div>
+            <div id="label-container">
+                <!-- 결과 바가 생성되는 곳 -->
+            </div>
+            <!-- 하단 여백 확보 -->
+            <div style="height: 20px;"></div>
+        </div>
+    </section>
+
+    <!-- [갤러리 페이지] -->
+    <section id="gallery-page" class="page-section">
+        <div class="top-nav">
+            <button class="back-link" onclick="changePage('home-page')">◀ 홈으로</button>
+        </div>
+        <h2 class="section-title">우리의 활동 기록</h2>
+        <div class="slider-wrapper-outer">
+            <button class="slide-btn prev" onclick="manualMoveSlide(-1)">◀</button>
+            <div class="slider-main">
+                <div class="slider-track" id="sliderTrack"></div>
+            </div>
+            <button class="slide-btn next" onclick="manualMoveSlide(1)">▶</button>
+        </div>
+    </section>
+
+    <!-- [이스터 에그 페이지] -->
+    <section id="easter-egg-page" class="page-section">
+        <div class="top-nav">
+            <button class="back-link" onclick="changePage('home-page')">◀ 집으로 돌아가기</button>
+        </div>
+        <h2 class="section-title" style="color:var(--primary-red); font-size:4rem;">떡잎마을 방범대 3조</h2>
+        <div id="creatorList" style="display:flex; flex-direction:column; gap:15px; align-items:center;"></div>
+        <div style="margin-top: 40px; font-size: 2.5rem; text-align:center;">🍫🍪🥛</div>
+    </section>
+
+    <!-- [상세 모달] -->
+    <div class="modal" id="modal" onclick="handleOverlayClick(event)">
+        <div class="modal-body">
+            <button class="modal-x-btn" onclick="closeModal()">X</button>
+            <img id="mImg" class="modal-img" style="width:100%; max-height:220px; border-radius:25px; object-fit:contain; margin-bottom:20px; border: 3px solid #eee;" src="" alt="">
+            <h3 id="mTitle" style="margin-bottom:20px; font-size:2rem; font-family: var(--font-fancy); color: var(--primary-red);"></h3>
+            <div id="mInfoList" style="text-align: left; background: #FFF9E6; border-radius: 25px; padding: 15px 25px; border: 2px dashed var(--primary-yellow);">
+                <div style="display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #ddd; font-family: var(--font-fancy); font-size: 1.2rem;"><span style="color: var(--primary-blue); font-weight: 700;">대원학번</span><span id="mSid"></span></div>
+                <div style="display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #ddd; font-family: var(--font-fancy); font-size: 1.2rem;"><span style="color: var(--primary-blue); font-weight: 700;">대원나이</span><span id="mAge"></span></div>
+                <div style="display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #ddd; font-family: var(--font-fancy); font-size: 1.2rem;"><span style="color: var(--primary-blue); font-weight: 700;">소속</span><span id="mDept"></span></div>
+                <div style="display: flex; justify-content: space-between; padding: 12px 0; font-family: var(--font-fancy); font-size: 1.2rem;"><span style="color: var(--primary-blue); font-weight: 700;">성격(MBTI)</span><span id="mMbti"></span></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 데이터 정의 ---
+        const teamData = [
+            { id: 1, name: '박재현 (짱구)', emoji: 'https://lh3.googleusercontent.com/d/1q8p6kJ6XMp5mbHPji0ZEQA9Hicv_C9c4', photo: 'https://lh3.googleusercontent.com/d/1wn7jYMz8C-GLeBvWrpN8JtkxONlkcgNe', sid: '26학번', age: 20, dept: '바이오메디컬공학부', mbti: 'ISTJ', appeal: '팀을 활기차게 이끌며 즐거운 에너지를 전하는 분위기 메이커' },
+            { id: 2, name: '박예성 (철수)', emoji: 'https://lh3.googleusercontent.com/d/1sr-Di6MDuze1SDpCV_ucDK7w45uuc6Ta', photo: 'https://lh3.googleusercontent.com/d/1q4DKyNSPAvldigi85jkxL0AVMXcEy0K3', sid: '25학번', age: 22, dept: '바이오메디컬공학부', mbti: 'ISTP', appeal: '더벅머리의 카페인 중독자' },
+            { id: 3, name: '강수연 (유리)', emoji: 'https://lh3.googleusercontent.com/d/1F88hmX1yOOpiQLHQOAPkbuUqQpVZb3Yh', photo: 'https://lh3.googleusercontent.com/d/1KRyhP0izx3YhFdTAAYfsusL4oiSzLb89', sid: '25학번', age: 22, dept: '바이오메디컬공학부', mbti: 'ISFP', appeal: '귀여운 걸 좋아하고 사소한 것에도 행복을 느끼는 소확행러' },
+            { id: 4, name: '서채린 (수지)', emoji: 'https://lh3.googleusercontent.com/d/1y0zzcnpPvQ5wSt4k2vEyWlw9W2MeiMhb', photo: 'https://lh3.googleusercontent.com/d/1goVNPq4VV4cAXuXp40BEJVemJYIkK8Bd', sid: '26학번', age: 21, dept: '바이오메디컬공학부', mbti: 'ISTP', appeal: '마음먹은 일은 끝까지 밀고 나가서 해내는 집념가' },
+            { id: 5, name: '박태헌 (맹구)', emoji: 'https://lh3.googleusercontent.com/d/10f-zYHk1LB55SvFUmAY9ZCZzJIEOqxHO', photo: 'https://lh3.googleusercontent.com/d/12rzQ1LA0RMZIGhHIW6iz_7sI8RikWGVS', sid: '26학번', age: 20, dept: '바이오메디컬공학부', mbti: 'ENTP', appeal: '다양한 시각과 열린 소통으로 팀의 시너지를 극대화하는 협력자' }
+        ];
+
+        const galleryItems = [
+            { src: 'https://lh3.googleusercontent.com/d/1w_ORgT80nKaKfWAIm6tkU5ExV-DpC-qW', caption: '도서관에서', isGroup: true },
+            { src: 'https://lh3.googleusercontent.com/d/1_gl1MOsmhE1JneeYp6jBdX--qwPdj478', caption: '맹구 집에서', isGroup: true },
+            { src: 'https://lh3.googleusercontent.com/d/1xw-lUIVfJATA8kOWCOTEFGCRhC_7I2WZ', caption: '명수당에서', isGroup: true },
+            { src: 'https://lh3.googleusercontent.com/d/1vzGGXv1T4TPb38nyz5LBNF3nwq2KmAcY', caption: '백년관 앞에서', isGroup: true },
+            { src: 'https://lh3.googleusercontent.com/d/1KSwMw_jYu99pMQ9CKIYFVcKkv_cwGdhl', caption: '학교 정문에서', isGroup: true }
+        ];
+
+        // --- 배경 장식 ---
+        const bgShapes = document.getElementById('bgShapes');
+        const shapeTypes = ['circle', 'square', 'triangle'];
+        for (let r = 0; r < 5; r++) {
+            for (let c = 0; c < 6; c++) {
+                const shape = document.createElement('div');
+                const type = shapeTypes[Math.floor(Math.random() * 3)];
+                shape.className = `shape ${type}`;
+                shape.style.left = `${(c * 16.6) + 8}%`;
+                shape.style.top = `${(r * 20) + 10}%`;
+                shape.style.transform = `translate(-50%, -50%) rotate(${Math.random() * 360}deg)`;
+                bgShapes.appendChild(shape);
+            }
+        }
+
+        // --- 페이지 전환 ---
+        function changePage(pageId) {
+            document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
+            const activePage = document.getElementById(pageId);
+            activePage.classList.add('active');
+            window.scrollTo(0,0);
+            
+            // 페이지 성격에 따라 스크롤 여부 결정
+            if(pageId === 'home-page' || pageId === 'easter-egg-page') {
+                document.body.style.overflow = 'hidden';
+            } else {
+                // 대원소개, AI 프로젝트 등은 내용이 많을 수 있으므로 스크롤 허용
+                document.body.style.overflow = 'auto';
+            }
+            
+            if(pageId === 'gallery-page') { renderGallery(); startAutoSlide(); } else { stopAutoSlide(); }
+            if(pageId !== 'ai-project-page') { stopAi(); }
+        }
+
+        // --- Teachable Machine 로직 ---
+        const URL = "https://teachablemachine.withgoogle.com/models/PLzcZkJHX/";
+        let model, webcam, labelContainer, maxPredictions;
+        let isAiActive = false;
+
+        async function initAi() {
+            if(isAiActive) return;
+            const btn = document.getElementById('start-ai-btn');
+            btn.innerText = "모델 로딩 중...";
+            btn.disabled = true;
+
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            try {
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+
+                const flip = true; 
+                webcam = new tmImage.Webcam(320, 320, flip); 
+                await webcam.setup(); 
+                await webcam.play();
+                window.requestAnimationFrame(loop);
+
+                document.getElementById("webcam-container").appendChild(webcam.canvas);
+                labelContainer = document.getElementById("label-container");
+                labelContainer.innerHTML = '';
+                for (let i = 0; i < maxPredictions; i++) {
+                    const wrapper = document.createElement("div");
+                    wrapper.className = "label-bar-wrapper";
+                    wrapper.innerHTML = `
+                        <div class="label-text"></div>
+                        <div class="bar-bg"><div class="bar-fill"></div></div>
+                    `;
+                    labelContainer.appendChild(wrapper);
+                }
+                
+                isAiActive = true;
+                btn.style.display = 'none';
+            } catch (e) {
+                alert("카메라를 불러올 수 없습니다. 권한을 허용해주세요!");
+                btn.innerText = "다시 시도";
+                btn.disabled = false;
+            }
+        }
+
+        async function loop() {
+            if(!isAiActive) return;
+            webcam.update();
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            const prediction = await model.predict(webcam.canvas);
+            for (let i = 0; i < maxPredictions; i++) {
+                const wrapper = labelContainer.childNodes[i];
+                const prob = (prediction[i].probability * 100).toFixed(0);
+                wrapper.querySelector('.label-text').innerText = prediction[i].className;
+                wrapper.querySelector('.bar-fill').style.width = prob + "%";
+                
+                const fill = wrapper.querySelector('.bar-fill');
+                if(prob > 70) fill.style.background = 'var(--primary-red)';
+                else if(prob > 30) fill.style.background = 'var(--primary-yellow)';
+                else fill.style.background = 'var(--primary-green)';
+            }
+        }
+
+        function stopAi() {
+            if(webcam) { webcam.stop(); }
+            isAiActive = false;
+            const container = document.getElementById("webcam-container");
+            if(container) container.innerHTML = '';
+            const btn = document.getElementById('start-ai-btn');
+            if(btn) { btn.style.display = 'inline-flex'; btn.disabled = false; btn.innerText = "카메라 켜기 & 분석 시작"; }
+        }
+
+        // --- 팀원 카드 생성 ---
+        const grid = document.getElementById('teamGrid');
+        teamData.forEach(m => {
+            const card = document.createElement('div');
+            card.className = 'member-card';
+            card.innerHTML = `<span class="member-emoji"><img src="${m.emoji}"></span><h3 class="member-name">${m.name}</h3><p class="member-appeal">${m.appeal}</p>`;
+            card.onclick = () => openModal(m, 'full');
+            grid.appendChild(card);
+        });
+
+        // --- 이스터 에그 리스트 ---
+        const creatorList = document.getElementById('creatorList');
+        teamData.forEach(m => {
+            const div = document.createElement('div');
+            div.style.cssText = "background:white; padding:12px 50px; border:4px solid black; border-radius:50px; font-family:'Gaegu'; font-size:2rem; font-weight:700;";
+            div.innerText = m.name;
+            creatorList.appendChild(div);
+        });
+
+        // --- 슬라이더 로직 ---
+        let currentIdx = 1, isTransitioning = false, slideInterval = null;
+        function renderGallery() {
+            const track = document.getElementById('sliderTrack');
+            track.innerHTML = '';
+            const items = [galleryItems[galleryItems.length - 1], ...galleryItems, galleryItems[0]];
+            items.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'slide-item';
+                div.innerHTML = `<img src="${item.src}" onclick="openModal({src:'${item.src}', caption:'${item.caption}'}, 'group')">`;
+                track.appendChild(div);
+            });
+            track.style.transition = 'none';
+            track.style.transform = `translateX(-${currentIdx * 100}%)`;
+        }
+
+        function moveSlide(dir) {
+            if (isTransitioning) return;
+            const track = document.getElementById('sliderTrack');
+            isTransitioning = true;
+            currentIdx += dir;
+            track.style.transition = 'transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+            track.style.transform = `translateX(-${currentIdx * 100}%)`;
+            
+            track.addEventListener('transitionend', () => {
+                isTransitioning = false;
+                if (currentIdx >= galleryItems.length + 1) { currentIdx = 1; track.style.transition = 'none'; track.style.transform = 'translateX(-100%)'; }
+                if (currentIdx <= 0) { currentIdx = galleryItems.length; track.style.transition = 'none'; track.style.transform = `translateX(-${currentIdx * 100}%)`; }
+            }, {once: true});
+        }
+
+        function manualMoveSlide(dir) { moveSlide(dir); resetAutoSlide(); }
+        function startAutoSlide() { if(!slideInterval) slideInterval = setInterval(() => moveSlide(1), 4000); }
+        function stopAutoSlide() { clearInterval(slideInterval); slideInterval = null; }
+        function resetAutoSlide() { stopAutoSlide(); startAutoSlide(); }
+
+        // --- 모달 로직 ---
+        function openModal(data, mode) {
+            const modal = document.getElementById('modal');
+            document.getElementById('mImg').src = data.photo || data.src;
+            document.getElementById('mTitle').innerText = data.name || data.caption;
+            const infoList = document.getElementById('mInfoList');
+            
+            if(mode === 'full') {
+                infoList.style.display = 'block';
+                document.getElementById('mSid').innerText = data.sid;
+                document.getElementById('mAge').innerText = data.age + '세';
+                document.getElementById('mDept').innerText = data.dept;
+                document.getElementById('mMbti').innerText = data.mbti;
+            } else {
+                infoList.style.display = 'none';
+            }
+            modal.style.display = 'flex';
+            document.body.style.overflow = 'hidden'; // 모달 떴을 땐 배경 스크롤 방지
+        }
+
+        function closeModal() { 
+            document.getElementById('modal').style.display = 'none'; 
+            const activePageId = document.querySelector('.page-section.active').id;
+            if(activePageId !== 'home-page' && activePageId !== 'easter-egg-page') {
+                document.body.style.overflow = 'auto'; // 다시 스크롤 허용
+            }
+        }
+        function handleOverlayClick(e) { if(e.target === document.getElementById('modal')) closeModal(); }
+
+        // --- 키보드 이벤트 ---
+        window.addEventListener('keydown', (e) => {
+            const activePage = document.querySelector('.page-section.active').id;
+            if (activePage === 'home-page' && e.key === 'Enter') changePage('easter-egg-page');
+            if (e.key === 'Escape') closeModal();
+        });
+
+        window.onload = () => { 
+            renderGallery(); 
+            document.body.style.overflow = 'hidden'; 
+        };
+    </script>
+</body>
+</html>
